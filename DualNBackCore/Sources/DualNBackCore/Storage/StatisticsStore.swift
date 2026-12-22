@@ -8,8 +8,16 @@ public struct StatisticsStore {
     private let maximumReasonableCount = 10_000
     private let maximumStoredNLevel = 64
     private let fileManager = FileManager.default
+    private let baseDirectoryOverride: URL?
 
-    public init() {}
+    public init() {
+        self.baseDirectoryOverride = nil
+    }
+
+    /// Stores history under `baseDirectory` instead of Application Support (for tests).
+    init(baseDirectory: URL) {
+        self.baseDirectoryOverride = baseDirectory
+    }
 
     public var fileURL: URL {
         let appSupportURL = (try? resolvedFileURL().deletingLastPathComponent().deletingLastPathComponent())
@@ -21,7 +29,7 @@ public struct StatisticsStore {
     }
 
     private func resolvedFileURL() throws -> URL {
-        let appSupportURL = try fileManager.url(
+        let appSupportURL = try baseDirectoryOverride ?? fileManager.url(
             for: .applicationSupportDirectory,
             in: .userDomainMask,
             appropriateFor: nil,
@@ -41,8 +49,43 @@ public struct StatisticsStore {
         let data = try Data(contentsOf: url)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let sessions = try decoder.decode([SessionScore].self, from: data)
+        let sessions: [SessionScore]
+        do {
+            sessions = try decoder.decode([SessionScore].self, from: data)
+        } catch {
+            // The next save would overwrite this file, so keep the unreadable
+            // copy beside it rather than lose the old history.
+            preserveUnreadableFile(at: url)
+            throw error
+        }
         return sessions.filter(isPlausibleSession)
+    }
+
+    /// Copies of history files that could not be read, oldest first.
+    public func unreadableHistoryFiles() -> [URL] {
+        guard let directory = try? resolvedFileURL().deletingLastPathComponent(),
+              let names = try? fileManager.contentsOfDirectory(atPath: directory.path) else {
+            return []
+        }
+        return names
+            .filter { $0.hasPrefix(unreadablePrefix) }
+            .sorted()
+            .map { directory.appendingPathComponent($0, isDirectory: false) }
+    }
+
+    private var unreadablePrefix: String { "score_history.unreadable-" }
+
+    private func preserveUnreadableFile(at url: URL) {
+        let stamp = Int(Date().timeIntervalSince1970)
+        var destination = url.deletingLastPathComponent()
+            .appendingPathComponent("\(unreadablePrefix)\(stamp).json", isDirectory: false)
+        var suffix = 1
+        while fileManager.fileExists(atPath: destination.path) {
+            destination = url.deletingLastPathComponent()
+                .appendingPathComponent("\(unreadablePrefix)\(stamp)-\(suffix).json", isDirectory: false)
+            suffix += 1
+        }
+        try? fileManager.moveItem(at: url, to: destination)
     }
 
     public func save(_ sessions: [SessionScore]) throws {

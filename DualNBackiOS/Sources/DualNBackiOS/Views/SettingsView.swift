@@ -9,6 +9,7 @@ struct SettingsView: View {
     @Binding var highlightBlue: Double
     @Binding var randomColorEnabled: Bool
     @Binding var showLiveStatusText: Bool
+    @Binding var distractionFreeRuns: Bool
     @Binding var atAppOpenResumeLastLevel: Bool
     @Binding var atAppOpenStartLevel: Int
 
@@ -44,6 +45,16 @@ struct SettingsView: View {
                 Section("Display") {
                     Toggle("Show live status text", isOn: $showLiveStatusText)
                     Text("Example: \"Trial 2/22 | N=2\"")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section("During a Run") {
+                    Toggle("Distraction-free runs", isOn: $distractionFreeRuns)
+                    Text("Hides the status bar and home indicator while a session runs. The screen always stays on and the Stats, Help and Settings buttons are locked until the run ends.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text("iPhone doesn't let apps silence notifications. To block them, turn on Do Not Disturb or a Focus in Control Center before you start.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

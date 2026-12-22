@@ -14,7 +14,12 @@ struct ContentView: View {
     @AppStorage("highlightColorGreen") private var highlightGreen = 0.62
     @AppStorage("highlightColorBlue") private var highlightBlue = 0.33
     @AppStorage("randomColorEnabled") private var randomColorEnabled = false
+    @AppStorage("distractionFreeRuns") private var distractionFreeRuns = true
     @State private var appliedStartupLevel = false
+    @State private var visualTapFlash = false
+    @State private var audioTapFlash = false
+    @State private var visualTapToken = 0
+    @State private var audioTapToken = 0
 
     @State private var haptic = UIImpactFeedbackGenerator(style: .medium)
     private let presetColorsRGB: [(Double, Double, Double)] = [
@@ -25,6 +30,14 @@ struct ContentView: View {
         (0.79, 0.64, 0.96),
         (0.95, 0.49, 0.57),
     ]
+
+    private var sessionActive: Bool {
+        game.isRunning || game.isPreparingStart
+    }
+
+    private var hideSystemChrome: Bool {
+        distractionFreeRuns && sessionActive
+    }
 
     private var highlightColor: Color {
         Color(red: highlightRed, green: highlightGreen, blue: highlightBlue)
@@ -75,12 +88,17 @@ struct ContentView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Stats") { showStatistics = true }
+                    .disabled(sessionActive)
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Help") { showHelp = true }
+                    .disabled(sessionActive)
                 Button("Settings") { showSettings = true }
+                    .disabled(sessionActive)
             }
         }
+        .statusBarHidden(hideSystemChrome)
+        .persistentSystemOverlays(hideSystemChrome ? .hidden : .automatic)
         .sheet(isPresented: $showHelp) {
             HelpView()
         }
@@ -91,6 +109,7 @@ struct ContentView: View {
                 highlightBlue: $highlightBlue,
                 randomColorEnabled: $randomColorEnabled,
                 showLiveStatusText: $showLiveStatusText,
+                distractionFreeRuns: $distractionFreeRuns,
                 atAppOpenResumeLastLevel: $atAppOpenResumeLastLevel,
                 atAppOpenStartLevel: $atAppOpenStartLevel
             )
@@ -109,6 +128,13 @@ struct ContentView: View {
             if newPhase != .active {
                 game.handleAppBecameInactive()
             }
+        }
+        .onChange(of: sessionActive) { active in
+            // A run lasts over a minute; auto-lock would end it partway through.
+            UIApplication.shared.isIdleTimerDisabled = active
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
         }
     }
 
@@ -160,6 +186,7 @@ struct ContentView: View {
             Button {
                 haptic.impactOccurred()
                 haptic.prepare()
+                flashVisualTap()
                 game.registerPositionAction()
             } label: {
                 VStack(spacing: 6) {
@@ -171,13 +198,13 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 80)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(game.visualButtonActive ? .orange : .accentColor)
+            .buttonStyle(MatchButtonStyle(isFlashing: visualTapFlash))
             .disabled(!game.buttonsAvailable)
 
             Button {
                 haptic.impactOccurred()
                 haptic.prepare()
+                flashAudioTap()
                 game.registerAudioAction()
             } label: {
                 VStack(spacing: 6) {
@@ -189,8 +216,7 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 80)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(game.audioButtonActive ? .orange : .accentColor)
+            .buttonStyle(MatchButtonStyle(isFlashing: audioTapFlash))
             .disabled(!game.buttonsAvailable)
         }
         .padding(.horizontal)
@@ -224,6 +250,26 @@ struct ContentView: View {
 
     // MARK: - Helpers
 
+    // Every tap flashes the same color for the same time, whether or not the
+    // answer was right and whether or not the engine accepted the tap.
+    private func flashVisualTap() {
+        visualTapToken += 1
+        let token = visualTapToken
+        visualTapFlash = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + MatchButtonStyle.flashDuration) {
+            if visualTapToken == token { visualTapFlash = false }
+        }
+    }
+
+    private func flashAudioTap() {
+        audioTapToken += 1
+        let token = audioTapToken
+        audioTapFlash = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + MatchButtonStyle.flashDuration) {
+            if audioTapToken == token { audioTapFlash = false }
+        }
+    }
+
     private func applyStartupLevelIfNeeded() {
         guard !appliedStartupLevel else { return }
         appliedStartupLevel = true
@@ -240,5 +286,33 @@ struct ContentView: View {
 
     private func clampLevel(_ value: Int) -> Int {
         GameLimits.clampedNLevel(value)
+    }
+}
+
+/// Match button with one fixed tap color. The system button styles dim the
+/// button while a finger is down, so a long press looked different from a
+/// quick tap; this style shows the same color for both.
+struct MatchButtonStyle: ButtonStyle {
+    static let flashDuration: TimeInterval = 0.15
+    static let tapColor = Color.orange
+
+    let isFlashing: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let highlighted = isEnabled && (configuration.isPressed || isFlashing)
+        return configuration.label
+            .foregroundStyle(isEnabled ? Color.white : Color.secondary)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(fillColor(highlighted: highlighted))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .transaction { $0.animation = nil }
+    }
+
+    private func fillColor(highlighted: Bool) -> Color {
+        if !isEnabled { return Color.gray.opacity(0.25) }
+        return highlighted ? Self.tapColor : Color.accentColor
     }
 }

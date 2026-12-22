@@ -809,7 +809,7 @@ public final class GameEngine: NSObject, ObservableObject, AVAudioPlayerDelegate
             statisticsHistory = try historyStore.load().sorted { $0.completedAt < $1.completedAt }
         } catch {
             statisticsHistory = []
-            statusText = "Could not load score history. Starting fresh."
+            statusText = "Could not read score history. The old file was kept; starting fresh."
         }
     }
 }

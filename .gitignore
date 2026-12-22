@@ -23,7 +23,7 @@ dist/
 .env.local
 
 # Local project context (personal paths, session notes)
-AGENTS.md
+AGENTS.private.md
 CLAUDE.md
 WORKLOG.md
 **/*.swp
