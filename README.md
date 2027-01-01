@@ -1,8 +1,10 @@
 # Dual N-Back
 
+> **This app is no longer updated.** The game now lives on my website: [play Dual N-Back in your browser](https://www.ericweinhoffer.com/work/dual-n-back/).
+
 A native iPhone dual n-back cognitive training app.
 
-The macOS app is retired as of October 26, 2026. Future development focuses on iPhone. Existing Mac downloads and source remain available, but no further Mac releases or Homebrew updates are planned.
+The macOS app is retired as of October 26, 2026. Existing Mac downloads and source remain available, but no further Mac releases or Homebrew updates are planned.
 
 ## 🧠 Features
 
